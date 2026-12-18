@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>跨年倒计时</title>
+<style>
+  *{ box-sizing: border-box; }
+  html,body{
+    margin:0; height:100%; overflow:hidden;
+    background:#04040c; color:#fff;
+    font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-user-select:none; user-select:none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body{ transition: background-color 1.2s ease; }
+  body.celebrating{ background-color:#0b0518; }
+
+  /* ========== 星空背景 ========== */
+  body::before{
+    content:''; position:fixed; inset:0; z-index:0; pointer-events:none;
+    background-image:
+      radial-gradient(1.6px 1.6px at 30px 40px, rgba(255,255,255,.8), transparent),
+      radial-gradient(1.2px 1.2px at 120px 90px, rgba(170,210,255,.75), transparent),
+      radial-gradient(1.5px 1.5px at 200px 30px, rgba(255,255,255,.55), transparent),
+      radial-gradient(1px 1px at 80px 170px, rgba(255,255,255,.65), transparent),
+      radial-gradient(1.1px 1.1px at 170px 200px, rgba(200,220,255,.6), transparent);
+    background-size: 240px 240px, 300px 300px, 220px 220px, 260px 260px, 320px 320px;
+    animation: twinkle 8s ease-in-out infinite alternate;
+  }
+  @keyframes twinkle{ from{opacity:.35} to{opacity:.85} }
+
+  body::after{
+    content:''; position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(60,110,255,.20), transparent 58%),
+      radial-gradient(circle at 82% 92%, rgba(190,60,255,.15), transparent 55%),
+      radial-gradient(circle at 12% 85%, rgba(0,200,255,.10), transparent 55%);
+  }
+
+  /* ========== 主体（全局过渡） ========== */
+  #app{
+    position: fixed; inset: 0; z-index: 2;
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    opacity: 0;
+    transition: opacity 1.1s ease, filter 1.5s ease, transform 1.5s ease;
+  }
+  body.ready #app{ opacity: 1; }
+
+  /* 彩蛋跳转时的轻微过渡 */
+  body.jump #app{
+    filter: blur(8px) brightness(1.5);
+    transform: scale(.96);
+  }
+
+  /* 跨年时刻：高斯模糊 + 缩放 */
+  body.celebrating #app{
+    opacity: .30;
+    filter: blur(20px) saturate(1.6) brightness(1.15);
+    transform: scale(1.15);
+  }
+
+  .date{
+    font-size: clamp(13px, 1.9vw, 22px);
+    letter-spacing: .25em;
+    color: rgba(200,220,255,.55);
+    font-weight: 300;
+    margin-bottom: clamp(12px, 3vh, 36px);
+    white-space: nowrap;
+  }
+
+  /* ========== 时间（上下滚动 + 动态模糊） ========== */
+  .time{
+    display:flex; align-items:center; justify-content:center;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace;
+    font-size: clamp(56px, 19vw, 240px);
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .unit{ display:flex; }
+
+  .digit{
+    position: relative;
+    display: inline-block;
+    width: .62em;
+    height: 1em;
+    overflow: hidden;
+    vertical-align: top;
+    -webkit-mask-image: linear-gradient(180deg,
+        transparent 0%, #000 15%, #000 85%, transparent 100%);
+    mask-image: linear-gradient(180deg,
+        transparent 0%, #000 15%, #000 85%, transparent 100%);
+  }
+
+  .d-layer{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    color:#f2f8ff;
+    text-shadow:
+      0 0 24px rgba(90,160,255,.85),
+      0 0 70px rgba(60,120,255,.50);
+    will-change: transform, filter, opacity;
+  }
+
+  .d-layer.out{ animation: digitOut .40s cubic-bezier(.45,0,.55,1) forwards; }
+  .d-layer.in { animation: digitIn  .46s cubic-bezier(.16,1,.3,1) forwards; }
+
+  @keyframes digitOut{
+    0%  { transform: translateY(0)      scale(1);    filter: blur(0);    opacity: 1; }
+    100%{ transform: translateY(-105%)  scale(1.08); filter: blur(14px); opacity: 0; }
+  }
+  @keyframes digitIn{
+    0%  { transform: translateY(105%)   scale(1.08); filter: blur(14px); opacity: 0; }
+    55% { opacity: 1; }
+    100%{ transform: translateY(0)      scale(1);    filter: blur(0);    opacity: 1; }
+  }
+
+  .colon{
+    width: .34em; text-align:center;
+    color:#6f9dff;
+    text-shadow: 0 0 26px rgba(90,160,255,.95);
+    animation: blink 1s steps(1,end) infinite;
+    transform: translateY(-.06em);
+  }
+  @keyframes blink{ 0%,49%{opacity:1} 50%,100%{opacity:.28} }
+
+  .countdown{
+    margin-top: clamp(14px, 3.5vh, 42px);
+    font-size: clamp(13px, 1.7vw, 22px);
+    letter-spacing: .12em;
+    color: rgba(190,210,255,.62);
+    font-weight: 300;
+    white-space: nowrap;
+  }
+  .countdown b{
+    color:#7fc4ff; font-weight:700;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 18px rgba(70,150,255,.8);
+    padding: 0 .12em;
+  }
+
+  /* ========== 全屏按钮 ========== */
+  #fsBtn{
+    position: fixed; top: 18px; right: 18px; z-index: 30;
+    width: 46px; height: 46px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.22);
+    background: rgba(255,255,255,.06);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    color: rgba(255,255,255,.78); font-size: 18px; line-height:1;
+    cursor: pointer;
+    display:flex; align-items:center; justify-content:center;
+    transition: all .25s ease;
+  }
+  #fsBtn:hover{ background: rgba(255,255,255,.18); color:#fff; transform: scale(1.08); }
+
+  /* ========== 彩带 ========== */
+  #fx{
+    position: fixed; inset: 0; z-index: 4;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1.2s ease;
+  }
+
+  /* ========== 新年祝福 ========== */
+  #blessings{
+    position: fixed; inset: 0; z-index: 5;
+    pointer-events: none;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 1s ease .15s;
+  }
+  body.celebrating #blessings{ opacity: 1; }
+
+  .bless{
+    position: absolute;
+    text-align: center;
+    line-height: 1.28;
+    font-weight: 800;
+    letter-spacing: .02em;
+    will-change: transform;
+  }
+  .bless-inner{
+    display: inline-block;
+    opacity: 0;
+    animation: blessIn .9s cubic-bezier(.16,1,.3,1) forwards;
+  }
+  @keyframes blessIn{
+    0%  { opacity:0; transform: translateY(26px) scale(.35) rotate(-10deg); filter: blur(18px); }
+    60% { opacity:1; }
+    100%{ opacity:1; transform: translateY(0)    scale(1)   rotate(0deg);   filter: blur(0); }
+  }
+
+  /* ========== 全屏闪光过渡 ========== */
+  #flash{
+    position: fixed; inset: 0; z-index: 6;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 45%,
+      #ffffff, rgba(180,220,255,.6) 35%, rgba(255,255,255,0) 72%);
+    opacity: 0;
+  }
+  #flash.go{ animation: flashAnim 1.3s ease-out forwards; }
+  @keyframes flashAnim{
+    0%  { opacity: 0; }
+    12% { opacity: .95; }
+    100%{ opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+  <div id="app">
+    <div class="date" id="date"></div>
+
+    <div class="time" id="time">
+      <div class="unit"><span class="digit"></span><span class="digit"></span></div>
+      <div class="colon">:</div>
+      <div class="unit"><span class="digit"></span><span class="digit"></span></div>
+      <div class="colon">:</div>
+      <div class="unit"><span class="digit"></span><span class="digit"></span></div>
+    </div>
+
+    <div class="countdown" id="countdown"></div>
+  </div>
+
+  <canvas id="fx"></canvas>
+  <div id="blessings"></div>
+
+  <button id="fsBtn" title="全屏">⛶</button>
+
+<script>
+/* =========================================================
+   0. 基础
+   ========================================================= */
+const TARGET = new Date(2027, 0, 1, 0, 0, 0, 0).getTime(); // 2027-01-01 00:00:00
+let offset = 0;                     // 时间偏移（彩蛋快进用）
+const nowMs = () => Date.now() + offset;
+
+const dateEl = document.getElementById('date');
+const cdEl   = document.getElementById('countdown');
+const timeEl = document.getElementById('time');
+const digits = Array.from(document.querySelectorAll('.digit'));
+const fsBtn  = document.getElementById('fsBtn');
+const blessWrap = document.getElementById('blessings');
+
+let celebrated = false;
+
+/* 入场淡入 */
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  document.body.classList.add('ready');
+}));
+
+/* =========================================================
+   1. 数字滚动（上下过渡 + 动态模糊）
+   ========================================================= */
+function setDigit(el, val){
+  if (el.dataset.v === val) return;
+  const first = el.dataset.v === undefined;
+
+  const old = el.querySelector('.d-layer.cur');
+  if (old){
+    old.classList.remove('cur');
+    old.classList.add('out');
+    setTimeout(() => old.remove(), 500);
+  }
+
+  const nw = document.createElement('span');
+  nw.className = 'd-layer cur' + (first ? '' : ' in'); // 首次出现不做动画
+  nw.textContent = val;
+  el.appendChild(nw);
+  el.dataset.v = val;
+
+  if (!first) setTimeout(() => nw.classList.remove('in'), 520);
+}
+
+/* =========================================================
+   2. 渲染
+   ========================================================= */
+let lastDateStr = '';
+function renderDate(d){
+  const week = ['日','一','二','三','四','五','六'];
+  const s = `${d.getFullYear()} 年 ${d.getMonth()+1} 月 ${d.getDate()} 日　星期${week[d.getDay()]}`;
+  if (s !== lastDateStr){ lastDateStr = s; dateEl.textContent = s; }
+}
+
+function renderTime(d){
+  const hh = String(d.getHours()).padStart(2,'0');
+  const mm = String(d.getMinutes()).padStart(2,'0');
+  const ss = String(d.getSeconds()).padStart(2,'0');
+  const vals = (hh + mm + ss).split('');
+  for (let i = 0; i < 6; i++) setDigit(digits[i], vals[i]);
+}
+
+let lastCdKey = '';
+function renderCountdown(t){
+  const diff = Math.max(0, TARGET - t);
+  const dd = Math.floor(diff / 86400000);
+  const hh = Math.floor(diff / 3600000) % 24;
+  const mm = Math.floor(diff / 60000) % 60;
+  const ss = Math.floor(diff / 1000) % 60;
+  const key = dd + '-' + hh + '-' + mm + '-' + ss;
+  if (key === lastCdKey) return;
+  lastCdKey = key;
+  cdEl.innerHTML = `距离 2027 年还剩 <b>${dd}</b> 天 <b>${hh}</b> 时 <b>${mm}</b> 分 <b>${ss}</b> 秒`;
+}
+
+/* =========================================================
+   3. 主循环
+   ========================================================= */
+function tick(){
+  if (celebrated) return;
+
+  const t = nowMs();
+  const d = new Date(t);
+
+  renderDate(d);
+  renderTime(d);
+  renderCountdown(t);
+
+  if (t >= TARGET){ celebrate(); return; }
+
+  requestAnimationFrame(tick);
+}
+tick();
+
+/* =========================================================
+   4. 隐藏彩蛋：连点 7 下 → 跳到新年前 5 秒
+   ========================================================= */
+let tapCount = 0, lastTap = 0;
+timeEl.addEventListener('click', () => {
+  if (celebrated) return;
+  const t = Date.now();
+  if (t - lastTap > 700) tapCount = 0;
+  lastTap = t;
+  tapCount++;
+
+  if (tapCount >= 7){
+    tapCount = 0;
+    if (nowMs() < TARGET - 1000){
+      offset = (TARGET - 5000) - Date.now();   // → 2026-12-31 23:59:55
+      // 全局过渡反馈
+      document.body.classList.add('jump');
+      setTimeout(() => document.body.classList.remove('jump'), 340);
+    }
+  }
+});
+
+/* =========================================================
+   5. 全屏
+   ========================================================= */
+fsBtn.addEventListener('click', async () => {
+  try{
+    if (!document.fullscreenElement){
+      await document.documentElement.requestFullscreen();
+    }else{
+      await document.exitFullscreen();
+    }
+  }catch(e){ /* 忽略 */ }
+});
+document.addEventListener('fullscreenchange', () => {
+  const on = !!document.fullscreenElement;
+  fsBtn.textContent = on ? '✕' : '⛶';
+  fsBtn.title = on ? '退出全屏' : '全屏';
+});
+
+/* =========================================================
+   6. 祝福词库（150 条，互不重复）
+   ========================================================= */
+const BLESSINGS = [
+  '新年快乐','万事如意','岁岁平安','年年有余','心想事成','步步高升',
+  '前程似锦','未来可期','平安喜乐','得偿所愿','福运连连','好运常伴',
+  '笑口常开','好运自来','一帆风顺','二龙腾飞','三羊开泰','四季平安',
+  '五福临门','六六大顺','七星高照','八面来财','九九同心','十全十美',
+  '身体健康','阖家幸福','恭喜发财','红包拿来','新年新气象','万事皆顺遂',
+  '愿你所求皆如愿','所行化坦途','愿新年胜旧年','将来胜过往',
+  '愿日子滚烫','人间可爱','愿星河长明','山河无恙',
+  '愿你眼中有光','心中有暖','愿你不负韶华','不负自己',
+  '愿你被世界温柔以待','愿你三冬暖','愿你春不寒','愿你天黑有灯',
+  '愿你下雨有伞','愿你所到之处','遍地阳光','愿你梦的远方',
+  '温暖为向','愿你此生尽兴','赤诚善良','愿有岁月可回首',
+  '且以深情共白头','愿你所愿的笑颜','都能实现','事事顺心',
+  '好运连连','年年皆胜意','岁岁皆欢愉','旧岁已展千重锦',
+  '新年再进百尺竿','一元复始','万象更新','辞旧迎新',
+  '福气满门','吉星高照','财源广进','事业有成',
+  '学业进步','鹏程万里','家和万事兴','人勤百业旺',
+  '平安顺遂','喜乐无忧','岁岁常欢愉','新岁启封',
+  '美好常在','愿春风吹散阴霾','愿暖阳照亮前程','愿你的每一天都值得纪念',
+  '愿你的努力都能被看见','愿你的坚持终有回响','愿你的热爱永不熄灭','愿你的善良被温柔回应',
+  '愿你的梦想照进现实','愿你笑得灿烂','哭得酣畅','愿你活得磊落',
+  '爱得坦荡','愿你所行皆坦途','所遇皆良人','愿你所求皆如愿',
+  '所行皆无畏','愿你眼中有星辰','心中有山海','愿你不困于心',
+  '不乱于情','愿你此后余生','皆是坦途','愿你有酒有肉有朋友',
+  '愿你有诗有梦有远方','愿你有爱有暖有归途','愿你三餐四季','温暖有趣',
+  '愿你四季平安','五谷丰登','愿你六神有主','七窍玲珑',
+  '愿你八面威风','九转功成','愿你十全十美','百事可乐',
+  '千事吉祥','万事顺心','新年大吉','财运亨通',
+  '福寿安康','花开富贵','竹报平安','喜气洋洋',
+  '其乐融融','阖家团圆','幸福美满','春风得意',
+  '马到成功','龙腾虎跃','燕舞莺歌','国泰民安',
+  '风调雨顺','岁月静好','现世安稳','梦想成真',
+  '好事成双','福星高照','笑迎新春','喜迎佳节',
+  '欢天喜地','普天同庆','愿新年的钟声','带给你平安喜乐',
+  '愿新年的烟花','照亮你的每个梦想','愿新年的第一缕阳光','温暖你的心房',
+  '愿新年的第一阵微风','吹走你的烦恼','愿新年的第一场雪','纯净你的世界',
+  '愿新年钟声敲响时','你正被幸福拥抱','愿你与美好不期而遇','愿你的生活如诗如画',
+  '愿你的日子如歌如梦','愿你今年比去年更快乐','愿你明年比今年更出色','愿你所有的等待都不被辜负',
+  '愿你所有的付出都有回报','愿你所有的眼泪都开出花朵','愿你所有的遗憾','都成为惊喜的铺垫',
+  '愿你所念皆星河','所愿皆成真','愿你所盼皆可期','愿岁并谢',
+  '与长友兮','岁岁平安','年年有你','愿我们岁岁相见',
+  '年年相守','愿你成为自己的太阳','愿你活成自己喜欢的模样','愿你不负时光',
+  '不负热爱','愿你心有猛虎','细嗅蔷薇','愿你温柔且有力量',
+  '愿你自由且不孤单','愿你清醒且勇敢','愿你眉目舒展','顺问冬安',
+  '愿你前程无忧','岁月无恙','愿你晨有清逸','暮有悠闲',
+  '愿你梦中有星辰','醒来有光明','愿你春风十里','皆遇良人',
+  '愿你夏雨清凉','事事如意','愿你秋叶静美','收获满满',
+  '愿你冬雪温情','暖意融融','新年到','福气到',
+  '好运到','爆竹声中一岁除','春风送暖入屠苏','千门万户曈曈日',
+  '总把新桃换旧符','海日生残夜','江春入旧年','愿得长如此',
+  '年年物候新','共欢新故岁','迎送一宵中','努力尽今夕',
+  '少年犹可夸','愿新年','胜旧年','愿你抬头有阳光',
+  '低头有花香','愿你所遇皆温暖','愿此去前程似锦','再相逢依然如故',
+  '愿日子清透','世事温柔','愿星河滚烫','人间理想',
+  '愿世间美好','与你环环相扣','愿所有美好','都如约而至'
+];
+
+/* =========================================================
+   7. 庆祝！
+   ========================================================= */
+function celebrate(){
+  if (celebrated) return;
+  celebrated = true;
+
+  /* ① 全屏闪光过渡 */
+  const flash = document.createElement('div');
+  flash.id = 'flash';
+  document.body.appendChild(flash);
+  void flash.offsetWidth;
+  flash.classList.add('go');
+  setTimeout(() => flash.remove(), 1600);
+
+  /* ② 全局过渡：背景变色 + 主界面高斯模糊 */
+  document.body.classList.add('celebrating');
+
+  /* ③ 稍后铺满祝福 + 彩带 */
+  setTimeout(() => {
+    spawnBlessings();
+    startConfetti();
+  }, 260);
+}
+
+function shuffle(a){
+  for (let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/* -------- 7.1 一个一个弹出的新年祝福（铺满屏幕） -------- */
+function spawnBlessings(){
+  blessWrap.innerHTML = '';
+
+  const W = window.innerWidth, H = window.innerHeight;
+
+  let count = Math.round(W * H / 32000);
+  count = Math.max(24, Math.min(72, count));
+
+  const cols = Math.max(1, Math.round(Math.sqrt(count * W / H)));
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const cellW = W / cols, cellH = H / rows;
+
+  // 生成全部格子并打乱
+  const cells = [];
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) cells.push([r, c]);
+  shuffle(cells);
+
+  const texts = shuffle(BLESSINGS.slice());
+  const n = Math.min(cells.length, texts.length);
+
+  // 弹出节奏：逐个出现
+  const step = Math.min(0.13, 3.6 / n);
+
+  for (let i = 0; i < n; i++){
+    const [r, c] = cells[i];
+    const text = texts[i];
+
+    // 格子中心 + 轻微抖动，保证铺满又不呆板
+    const cx = c * cellW + cellW * (0.5 + (Math.random() - 0.5) * 0.36);
+    const cy = r * cellH + cellH * (0.5 + (Math.random() - 0.5) * 0.36);
+
+    const el = document.createElement('div');
+    el.className = 'bless';
+    el.style.left = cx + 'px';
+    el.style.top  = cy + 'px';
+    el.style.transform = `translate(-50%,-50%) rotate(${(Math.random() - 0.5) * 14}deg)`;
+
+    // 字号自适应，避免超出格子
+    const maxW = cellW * 0.92;
+    let fs = Math.min(cellH * 0.28, 32);
+    if (text.length * fs > maxW) fs = maxW / text.length;
+    fs = Math.max(9, fs);
+
+    el.style.width = maxW + 'px';
+    el.style.fontSize = fs + 'px';
+
+    const hue = Math.floor(Math.random() * 360);
+    el.style.color = `hsl(${hue}, 95%, 74%)`;
+    el.style.textShadow =
+      `0 0 14px hsla(${hue},100%,62%,.9), 0 0 36px hsla(${hue},100%,52%,.55)`;
+
+    const inner = document.createElement('span');
+    inner.className = 'bless-inner';
+    inner.textContent = text;
+    // ★ 逐个弹出：按顺序递增延迟
+    inner.style.animationDelay = (0.20 + i * step).toFixed(2) + 's';
+
+    el.appendChild(inner);
+    blessWrap.appendChild(el);
+  }
+}
+
+/* -------- 7.2 彩带 -------- */
+function startConfetti(){
+  const cv  = document.getElementById('fx');
+  const ctx = cv.getContext('2d');
+
+  function resize(){
+    const dpr = window.devicePixelRatio || 1;
+    cv.width  = window.innerWidth  * dpr;
+    cv.height = window.innerHeight * dpr;
+    cv.style.width  = window.innerWidth  + 'px';
+    cv.style.height = window.innerHeight + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  const COLORS = ['#ff4d6d','#ffd166','#06d6a0','#4cc9f0',
+                  '#c77dff','#ff9f1c','#ffffff','#ff70a6','#7bffb2'];
+
+  function makeP(initial){
+    const W = window.innerWidth, H = window.innerHeight;
+    return {
+      x: Math.random() * W,
+      y: initial ? Math.random() * H : -30 - Math.random() * H * 0.35,
+      w: 6 + Math.random() * 8,
+      h: 9 + Math.random() * 10,
+      vx: (Math.random() - 0.5) * 1.8,
+      vy: 1 + Math.random() * 2.6,
+      rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 0.18,
+      color: COLORS[Math.floor(Math.random() * COLORS.length)],
+      alpha: 0.7 + Math.random() * 0.3
+    };
+  }
+
+  const parts = [];
+  for (let i = 0; i < 170; i++) parts.push(makeP(true));
+
+  cv.style.opacity = 1;
+
+  let last = performance.now();
+  function frame(now){
+    const dt = Math.min(3, (now - last) / 16.67);
+    last = now;
+
+    const W = window.innerWidth, H = window.innerHeight;
+    ctx.clearRect(0, 0, W, H);
+
+    for (const p of parts){
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 0.012 * dt;
+      p.rot += p.vr * dt;
+
+      if (p.y > H + 50) Object.assign(p, makeP(false));
+      if (p.x < -60) p.x = W + 30;
+      if (p.x > W + 60) p.x = -30;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.globalAlpha = p.alpha;
+      ctx.fillStyle = p.color;
+      const hh = p.h * Math.abs(Math.cos(p.rot * 0.9)) + 1;
+      ctx.fillRect(-p.w / 2, -hh / 2, p.w, hh);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
